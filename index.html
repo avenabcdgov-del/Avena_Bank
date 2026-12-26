@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bank</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avena Bank</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e9f1ec;color:#10302b;font:16px/1.5 'Bricolage Grotesque',sans-serif}
@@ -99,13 +99,13 @@ const settings=()=>act(d=>{d.cfg.loanMax=amount('max')});
 
 const history=list=>'<section><h2>Transactions</h2><ul>'+(list.map(x=>`<li><b>${money(x.amt)}</b> ${esc(x.a)} to ${esc(x.b)}<br><small>${new Date(x.t).toLocaleString()} ${esc(x.note)}</small></li>`).join('')||'<li>Nothing yet.</li>')+'</ul></section>';
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`;
-const inp=(id,ph,type='text')=>`<input id="${id}" placeholder="${ph}" aria-label="${ph}" type="${type}">`;
+const inp=(id,ph,type='text',v='')=>`<input id="${id}" value="${v}" placeholder="${ph}" aria-label="${ph}" type="${type}">`;
 const btn=(label,call,cls='')=>`<button class="${cls}" onclick="${call}">${label}</button>`;
 
 function render(){
   let h;
-  if(!gh) h='<h1>Connect storage</h1>'+box('Your GitHub',inp('repo','username/private-data-repo')+inp('token','Fine-grained token','password')+btn('Connect','connect()'));
-  else if(!db) h='<h1>Set up your bank</h1>'+box('Details',inp('bank','Bank name')+inp('cur','Currency name')+inp('sym','Currency symbol')+inp('apin','Admin password','password')+btn('Create bank','create()'));
+  if(!gh) h='<h1>Connect storage</h1>'+box('Your GitHub',inp('repo','username/private-data-repo','text','avenabcdgov-del/bank-data')+inp('token','Fine-grained token','password')+btn('Connect','connect()'));
+  else if(!db) h='<h1>Set up your bank</h1>'+box('Details',inp('bank','Bank name','text','Avena Bank')+inp('cur','Currency name','text','Avena Dollars')+inp('sym','Currency symbol','text','A$')+inp('apin','Admin password','password')+btn('Create bank','create()'));
   else if(!me) h=`<h1>${esc(db.cfg.bank)}</h1>`+box('Log in',inp('name','Name (admin for the admin page)')+inp('pin','PIN or password','password')+btn('Log in','login()'));
   else if(me==='admin'){
     const names=Object.keys(db.users);
