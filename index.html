@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bank</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9f1ec;color:#10302b;font:16px/1.5 'Bricolage Grotesque',sans-serif}
+main{max-width:520px;margin:auto;padding:20px}h1{margin:0 0 16px;font-size:2rem}h2{font-size:1.1rem;margin:0 0 8px}
+section{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px}
+input,select,button{font:inherit;width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #a9bfb5}
+button{background:#10302b;color:#fff;border:0;cursor:pointer;font-weight:700}button.alt{background:#d9a832;color:#10302b}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:90px}
+.card{aspect-ratio:1.6;border-radius:18px;padding:22px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;margin-bottom:6px;text-shadow:0 1px 3px #0008;box-shadow:0 14px 28px #10302b40}
+.chip{width:46px;height:34px;border-radius:7px;background:#d9a832}.num{font-size:1.35rem;letter-spacing:3px}.big{font-size:2rem;font-weight:700}
+li{border-top:1px solid #dde7e2;padding:6px 0;list-style:none}ul{padding:0;margin:0}
+#msg{position:fixed;bottom:12px;left:12px;right:12px;background:#d9a832;padding:12px;border-radius:10px;display:none}
+</style></head><body><main id="app"></main><div id="msg" role="status"></div>
+<script>
+const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
+let gh=null; try{gh=JSON.parse(localStorage.getItem('bankgh'))}catch(e){}
+let db=null, me=null, busy=false, timer;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>{$('msg').textContent=t;$('msg').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('msg').style.display='none',3500)};
+const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const money=n=>esc(db.cfg.sym)+Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const api=(path,opt={})=>fetch('https://api.github.com/repos/'+gh.repo+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json'}});
+
+async function load(){
+  const r=await api('/contents/bank.json');
+  if(r.status===404) return {data:null};
+  if(!r.ok) throw Error('GitHub error '+r.status+'. Check your token.');
+  const j=await r.json();
+  const data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0))));
+  return {data,sha:j.sha};
+}
+async function write(data,sha){
+  data.tx=data.tx.slice(0,1000);
+  let bin=''; new TextEncoder().encode(JSON.stringify(data)).forEach(b=>bin+=String.fromCharCode(b));
+  const r=await api('/contents/bank.json',{method:'PUT',body:JSON.stringify({message:'bank update',content:btoa(bin),sha})});
+  if(!r.ok) throw Error('Could not save ('+r.status+'). Try again.');
+  db=data;
+}
+// Every change reloads the latest file, applies it, then saves
+async function act(fn,done){
+  if(busy) return; busy=true; say('Saving…');
+  try{const {data,sha}=await load(); if(!data) throw Error('bank.json is missing.'); await fn(data); await write(data,sha); render(); say(done||'Saved')}
+  catch(e){say(e.message)}
+  busy=false;
+}
+const amount=id=>{const n=Math.round(Number(val(id))*100)/100; if(!(n>0&&n<=1e12)) throw Error('Enter an amount above 0.'); return n};
+const user=(d,n)=>{if(!d.users[n]) throw Error('Account not found.'); return d.users[n]};
+const active=d=>{const u=user(d,me); if(u.frozen) throw Error('Your account is frozen.'); return u};
+const take=(u,key,n)=>{if(u[key]<n) throw Error('Not enough money.'); u[key]=Math.round((u[key]-n)*100)/100};
+const add=(u,key,n)=>u[key]=Math.round((u[key]+n)*100)/100;
+const log=(d,a,b,amt,note)=>d.tx.unshift({t:Date.now(),a,b,amt,note});
+
+async function connect(){
+  gh={repo:val('repo'),token:val('token')};
+  try{
+    if(!(await api('')).ok) throw Error('Cannot open that repo with that token.');
+    localStorage.setItem('bankgh',JSON.stringify(gh)); start();
+  }catch(e){gh=null;say(e.message)}
+}
+async function create(){
+  if(val('apin').length<6) return say('Admin password needs 6+ characters.');
+  try{
+    const old=await load(); if(old.data) return start();
+    await write({cfg:{bank:val('bank')||'My Bank',cur:val('cur')||'Coins',sym:val('sym')||'¤',loanMax:500},admin:await hash('admin:'+val('apin')),users:{},tx:[]}); render();
+  }catch(e){say(e.message)}
+}
+async function login(){
+  try{
+    db=(await load()).data;
+    const n=val('name').toLowerCase(), p=val('pin');
+    if(n==='admin'){ if(await hash('admin:'+p)!==db.admin) throw Error('Wrong password.'); }
+    else if(!Object.hasOwn(db.users,n)||await hash(n+':'+p)!==db.users[n].pin) throw Error('Wrong name or PIN.');
+    me=n; render();
+  }catch(e){say(e.message)}
+}
+const logout=()=>{me=null;render()};
+
+const send=()=>act(d=>{const u=active(d),to=val('to'),n=amount('samt'),r=user(d,to); if(r.frozen) throw Error('That account is frozen.'); take(u,'bal',n); add(r,'bal',n); log(d,me,to,n,val('note'))},'Money sent');
+const move=(from,to)=>act(d=>{const u=active(d),n=amount('vamt'); take(u,from,n); add(u,to,n); log(d,me,me,n,to==='sav'?'To savings':'From savings')});
+const borrow=()=>act(d=>{const u=active(d),n=amount('lamt'); if(u.loan+n>d.cfg.loanMax) throw Error('That is over the loan limit.'); add(u,'loan',n); add(u,'bal',n); log(d,'Loan',me,n,'Borrowed')});
+const repay=()=>act(d=>{const u=active(d),n=amount('lamt'); if(n>u.loan) throw Error('You do not owe that much.'); take(u,'bal',n); take(u,'loan',n); log(d,me,'Loan',n,'Repaid')});
+const recolor=c=>act(d=>{user(d,me).color=c});
+
+const newAcct=()=>act(async d=>{
+  const n=val('nn').toLowerCase(), p=val('np');
+  if(!/^[a-z0-9_]{2,16}$/.test(n)||['admin','loan','bank','constructor','__proto__'].includes(n)) throw Error('Pick a name with 2–16 letters or numbers.');
+  if(Object.hasOwn(d.users,n)) throw Error('That name is taken.');
+  if(p.length<4) throw Error('PIN needs 4+ characters.');
+  const num='0000 '+[1,2,3].map(()=>String(Math.floor(Math.random()*1e4)).padStart(4,'0')).join(' ');
+  d.users[n]={pin:await hash(n+':'+p),bal:0,sav:0,loan:0,frozen:false,color:'#1f6f5c',num};
+},'Account created');
+const adjust=sign=>act(d=>{const t=val('who'),u=user(d,t),n=amount('aamt'); sign>0?add(u,'bal',n):take(u,'bal',n); log(d,sign>0?'Bank':t,sign>0?t:'Bank',n,'Admin')});
+const freeze=()=>act(d=>{const u=user(d,val('who')); u.frozen=!u.frozen},'Freeze changed');
+const delAcct=()=>{const t=val('who'); if(t&&confirm('Delete '+t+'? This cannot be undone.')) act(d=>{delete d.users[t]},'Account deleted')};
+const interest=()=>act(d=>{const rate=amount('rate')/100; for(const [n,u] of Object.entries(d.users)){const x=Math.round(u.sav*rate*100)/100; if(x>0&&!u.frozen){add(u,'sav',x);log(d,'Bank',n,x,'Interest')}}},'Interest paid');
+const settings=()=>act(d=>{d.cfg.loanMax=amount('max')});
+
+const history=list=>'<section><h2>Transactions</h2><ul>'+(list.map(x=>`<li><b>${money(x.amt)}</b> ${esc(x.a)} to ${esc(x.b)}<br><small>${new Date(x.t).toLocaleString()} ${esc(x.note)}</small></li>`).join('')||'<li>Nothing yet.</li>')+'</ul></section>';
+const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`;
+const inp=(id,ph,type='text')=>`<input id="${id}" placeholder="${ph}" aria-label="${ph}" type="${type}">`;
+const btn=(label,call,cls='')=>`<button class="${cls}" onclick="${call}">${label}</button>`;
+
+function render(){
+  let h;
+  if(!gh) h='<h1>Connect storage</h1>'+box('Your GitHub',inp('repo','username/private-data-repo')+inp('token','Fine-grained token','password')+btn('Connect','connect()'));
+  else if(!db) h='<h1>Set up your bank</h1>'+box('Details',inp('bank','Bank name')+inp('cur','Currency name')+inp('sym','Currency symbol')+inp('apin','Admin password','password')+btn('Create bank','create()'));
+  else if(!me) h=`<h1>${esc(db.cfg.bank)}</h1>`+box('Log in',inp('name','Name (admin for the admin page)')+inp('pin','PIN or password','password')+btn('Log in','login()'));
+  else if(me==='admin'){
+    const names=Object.keys(db.users);
+    const opts=names.map(n=>`<option>${esc(n)}</option>`).join('');
+    h='<h1>Admin</h1>'+box('Accounts','<ul>'+names.map(n=>{const u=db.users[n];return `<li><b>${esc(n)}</b> ${money(u.bal)}, savings ${money(u.sav)}, owes ${money(u.loan)}${u.frozen?' (frozen)':''}</li>`}).join('')+'</ul>')
+    +box('New account',inp('nn','Name')+inp('np','PIN','password')+btn('Create account','newAcct()'))
+    +box('Manage an account',`<select id="who" aria-label="Account">${opts}</select>`+inp('aamt','Amount','number')+`<div class="row">${btn('Add money','adjust(1)')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()','alt')}${btn('Delete account','delAcct()','alt')}</div>`)
+    +box('Savings and loans',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()')+inp('max','Loan limit (now '+Number(db.cfg.loanMax)+')','number')+btn('Change loan limit','settings()'))
+    +history(db.tx.slice(0,100))+btn('Log out','logout()');
+  } else {
+    const u=db.users[me];
+    if(!u){me=null;return render()}
+    const opts=Object.keys(db.users).filter(n=>n!==me).map(n=>`<option>${esc(n)}</option>`).join('');
+    h=`<div class="card" style="background:${esc(u.color)}"><div class="row"><b>${esc(db.cfg.bank)}</b></div><div class="chip"></div><div class="num">${u.num}</div><div>${esc(me)}${u.frozen?' (frozen)':''}</div></div>
+    <label>Card colour <input type="color" value="${esc(u.color)}" onchange="recolor(this.value)"></label>
+    <p class="big">${money(u.bal)} <small>${esc(db.cfg.cur)}</small></p>`
+    +box('Send money',`<select id="to" aria-label="Send to">${opts}</select>`+inp('samt','Amount','number')+inp('note','Note')+btn('Send money','send()'))
+    +box('Savings: '+money(u.sav),inp('vamt','Amount','number')+`<div class="row">${btn('Save',"move('bal','sav')")}${btn('Withdraw',"move('sav','bal')",'alt')}</div>`)
+    +box('Loan owed: '+money(u.loan),inp('lamt','Amount (limit '+Number(db.cfg.loanMax)+')','number')+`<div class="row">${btn('Borrow','borrow()')}${btn('Repay','repay()','alt')}</div>`)
+    +history(db.tx.filter(x=>x.a===me||x.b===me).slice(0,50))+btn('Log out','logout()');
+  }
+  $('app').innerHTML=h;
+}
+async function start(){
+  try{if(gh) db=(await load()).data; render()}
+  catch(e){gh=null;render();say(e.message)}
+}
+start();
+</script></body></html>
