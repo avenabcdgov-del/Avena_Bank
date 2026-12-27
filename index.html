@@ -38,6 +38,7 @@ const uid=()=>'AVB-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toS
 // Adds missing fields to old data. Nothing existing is changed.
 function upgrade(d){
   d.audit=d.audit||[];
+  d.treasury=d.treasury??100000;
   d.tx.forEach((x,i)=>{x.id=x.id||'AVB-OLD-'+x.t.toString(36)+'-'+(d.tx.length-i);
     x.cat=x.cat||({'To savings':'Savings','From savings':'Savings',Interest:'Interest',Borrowed:'Loan',Repaid:'Loan',Admin:'Admin adjustment'}[x.note]||'Transfer')});
   return d;
@@ -110,7 +111,7 @@ const cleanId=(d,id,n)=>{if(id&&Object.entries(d.users).some(([k,u])=>k!==n&&(u.
 const setId=()=>act(d=>{const n=val('who'),u=user(d,n); u.aid=cleanId(d,val('eid'),n); audit(d,(u.aid?'Set':'Cleared')+' Avena ID for '+n)},'Avena ID saved');
 const newAcct=()=>act(async d=>{
   const n=val('nn').toLowerCase(), p=val('np');
-  if(!/^[a-z0-9_]{2,16}$/.test(n)||['admin','loan','bank','constructor','__proto__'].includes(n)) throw Error('Pick a name with 2–16 letters or numbers.');
+  if(!/^[a-z0-9_]{2,16}$/.test(n)||['admin','loan','bank','treasury','constructor','__proto__'].includes(n)) throw Error('Pick a name with 2–16 letters or numbers.');
   if(Object.hasOwn(d.users,n)) throw Error('That name is taken.');
   if(p.length<4) throw Error('PIN needs 4+ characters.');
   const num='0000 '+[1,2,3].map(()=>String(Math.floor(Math.random()*1e4)).padStart(4,'0')).join(' ');
@@ -128,7 +129,28 @@ function payDue(d){
     a.next+=a.days*DAY;
   }
 }
-const autoPay=async()=>{if(db.cfg.auto&&Date.now()>=db.cfg.auto.next) await act(payDue,'Scheduled interest paid')};
+const due=a=>a&&Date.now()>=a.next;
+const autoPay=async()=>{if(due(db.cfg.auto)||due(db.cfg.pay)) await act(d=>{payDue(d);wagesDue(d)},'Scheduled payments made')};
+const cents=n=>Math.round(n*100)/100;
+function payday(d){
+  for(const [n,u] of Object.entries(d.users)){
+    if(!(u.salary>0)||u.frozen) continue;
+    const tax=cents(u.salary*((d.cfg.pay||{}).tax||0)/100), net=cents(u.salary-tax);
+    if(d.treasury<net){audit(d,'Treasury too low to pay '+n);continue}
+    d.treasury=cents(d.treasury-net); add(u,'bal',net); log(d,'Treasury',n,net,'Salary '+money(u.salary)+', tax '+money(tax),'Salary');
+  }
+}
+function wagesDue(d){const p=d.cfg.pay; if(!p) return; while(Date.now()>=p.next){payday(d);p.next+=p.days*DAY}}
+const setPay=()=>act(d=>{const days=Math.floor(Number(val('pdays'))),tax=Number(val('tax')); if(!(days>=1&&days<=365)) throw Error('Enter 1 to 365 days.'); if(!(val('tax')!==''&&tax>=0&&tax<=100)) throw Error('Tax must be 0 to 100%.'); wagesDue(d); d.cfg.pay={days,tax,next:Date.now()+days*DAY}; audit(d,'Payday every '+days+' days, tax '+tax+'%')},'Payday saved');
+const stopPay=()=>act(d=>{wagesDue(d); delete d.cfg.pay; audit(d,'Automatic payday turned off')},'Turned off');
+const runPay=()=>{if(confirm('Pay every salary now?')) return act(d=>{payday(d); audit(d,'Manual payday')},'Payday run')};
+const setSalary=stop=>act(d=>{const n=val('emp'),u=user(d,n); u.salary=stop?0:amount('sal'); audit(d,'Salary for '+n+': '+money(u.salary))},'Salary saved');
+const topUp=()=>act(d=>{const n=amount('tamt'); d.treasury=cents(d.treasury+n); log(d,'Bank','Treasury',n,'Treasury top-up','Government'); audit(d,'Treasury topped up '+money(n))});
+const gov=fine=>act(d=>{const n=val('gwho'),u=user(d,n),x=amount('gamt'),note=val('gnote')||(fine?'Fine or fee':'Government payment');
+  if(fine){take(u,'bal',x); d.treasury=cents(d.treasury+x); log(d,n,'Treasury',x,note,'Government')}
+  else{if(u.frozen) throw Error('That account is frozen.'); if(d.treasury<x) throw Error('Not enough in the Treasury.'); d.treasury=cents(d.treasury-x); add(u,'bal',x); log(d,'Treasury',n,x,note,'Government')}
+  audit(d,(fine?'Collected ':'Paid ')+money(x)+(fine?' from ':' to ')+n)});
+
 const setAuto=()=>act(d=>{const pct=amount('apct'),days=Math.floor(Number(val('adays'))); if(!(days>=1&&days<=365)) throw Error('Enter 1 to 365 days.'); if(pct>100) throw Error('Use 100% or less.'); payDue(d); d.cfg.auto={pct,days,next:Date.now()+days*DAY}; audit(d,'Automatic interest: '+pct+'% every '+days+' days')},'Schedule saved');
 const stopAuto=()=>act(d=>{payDue(d); delete d.cfg.auto; audit(d,'Automatic interest turned off')},'Turned off');
 const settings=()=>act(d=>{d.cfg.loanMax=amount('max'); audit(d,'Loan limit set to '+money(d.cfg.loanMax))});
@@ -163,6 +185,12 @@ function adminPage(){
       +box('Manage account',who+inp('eid','Avena ID (leave blank to clear)')+btn('Set Avena ID','setId()')+inp('aamt','Amount (₳)','number')+`<div class="row">${btn('Add money','adjust(1)','alt')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()')}${btn('Delete account','delAcct()','red')}</div>`)
       +box('All accounts',names.map(n=>{const u=db.users[n];return `<p><b>${esc(n)}</b> ${u.frozen?'<span class="out">Frozen</span>':'<span class="in">Active</span>'}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Balance ${money(u.bal)}, savings ${money(u.sav)}, loan ${money(u.loan)}</small></p>`}).join('')),
     Transactions:()=>box('Search',inp('q','Name, ID or description')+`<select id="acc" aria-label="Filter by account"><option value="">All accounts</option>${opts(names)}</select>`+btn('Search','search()'))+'<div id="res">'+list(db.tx)+'</div>',
+    Treasury:()=>{const p=db.cfg.pay;return stat('Republic Treasury',money(db.treasury))
+      +box('Payday',`<small>${p?'Every '+p.days+' days, '+p.tax+'% tax, next on '+new Date(p.next).toLocaleDateString():'Off'}</small>`+inp('pdays','Every how many days','number',p?p.days:30)+inp('tax','Income tax %','number',p?p.tax:10)+btn('Save payday','setPay()','alt')+`<div class="row">${btn('Pay salaries now','runPay()')}${btn('Turn off','stopPay()')}</div>`)
+      +box('Salaries',`<select id="emp" aria-label="Employee">${opts(names)}</select>`+inp('sal','Salary per payday (₳)','number')+btn('Set salary','setSalary()','alt')+btn('Stop salary','setSalary(true)')+names.filter(n=>db.users[n].salary>0).map(n=>`<p>${esc(n)}: ${money(db.users[n].salary)}</p>`).join(''))
+      +box('Payments, fines and fees',`<select id="gwho" aria-label="Account">${opts(names)}</select>`+inp('gamt','Amount (₳)','number')+inp('gnote','Reason')+`<div class="row">${btn('Pay from Treasury','gov()','alt')}${btn('Collect from account','gov(true)')}</div>`)
+      +box('Top up Treasury',inp('tamt','Amount (₳)','number')+btn('Top up','topUp()'))
+      +list(db.tx.filter(x=>x.a==='Treasury'||x.b==='Treasury'),'Treasury history')},
     'Financial controls':()=>box('Automatic interest',`<small>${db.cfg.auto?db.cfg.auto.pct+'% every '+db.cfg.auto.days+' days, next on '+new Date(db.cfg.auto.next).toLocaleDateString():'Off'}</small>`+inp('apct','Interest % each time','number',1)+inp('adays','Every how many days','number',30)+btn('Save schedule','setAuto()','alt')+btn('Turn off','stopAuto()'))+box('Savings interest',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()','alt'))+box('Loan limit: '+money(db.cfg.loanMax),inp('max','New limit (₳)','number')+btn('Change limit','settings()'))+box('Converter: ₳1 = CA$'+rate(),inp('cad','Canadian dollars per ₳1','number')+btn('Change rate','setRate()')),
     Settings:()=>box('Administrator',btn('Log out','out()','red'))
   };
@@ -178,7 +206,7 @@ function userPage(){
     Savings:()=>stat('Savings balance',bal(u.sav))+stat('Interest received',bal(sv.filter(x=>x.cat==='Interest').reduce((t,x)=>t+x.amt,0)))+box('Move money',`<small>Main account: ${bal(u.bal)}</small>`+inp('vamt','Amount (₳)','number')+`<div class="row">${btn('To savings',"move('bal','sav')",'alt')}${btn('From savings',"move('sav','bal')")}</div>`)+list(sv,'Savings history'),
     Loans:()=>'<div class="grid">'+stat('Outstanding',bal(u.loan))+stat('Available to borrow',bal(Math.max(0,db.cfg.loanMax-u.loan)))+'</div>'+box('Borrow or repay',inp('lamt','Amount (₳)','number')+`<div class="row">${btn('Borrow','borrow()','alt')}${btn('Repay','repay()')}</div>`)+list(tx.filter(x=>x.cat==='Loan'),'Loan history'),
     Transactions:()=>list(tx),
-    Settings:()=>box('Account',`<p>${esc(me)}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Currency: AvenaBank, unit Aurum (₳, AVB provisional)</small></p>`)+box('Card colour',card(u)+`<input type="color" aria-label="Card colour" value="${esc(u.color)}" onchange="recolor(this.value)">`)+box('Display',btn(hide?'Show balances':'Hide balances','toggleHide()'))+btn('Log out','out()','red')
+    Settings:()=>box('Account',`<p>${esc(me)}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Salary: ${money(u.salary||0)}${db.cfg.pay?', tax '+db.cfg.pay.tax+'%':''}<br>Currency: AvenaBank, unit Aurum (₳, AVB provisional)</small></p>`)+box('Card colour',card(u)+`<input type="color" aria-label="Card colour" value="${esc(u.color)}" onchange="recolor(this.value)">`)+box('Display',btn(hide?'Show balances':'Hide balances','toggleHide()'))+btn('Log out','out()','red')
   };
 }
 const rate=()=>Number(db.cfg.cadRate)||1;
@@ -206,4 +234,4 @@ async function start(){
   catch(e){gh=null;render();say(e.message)}
 }
 start();
-</script></body></html>
+</script></body></html>vv
