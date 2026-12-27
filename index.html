@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avena Bank</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avena Bank</title><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0OCIgZmlsbD0iIzBkMWIyZSIvPjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQxIiBmaWxsPSJub25lIiBzdHJva2U9IiNkOWE4MzIiIHN0cm9rZS13aWR0aD0iMyIvPjxwYXRoIGQ9Ik0yOSA3NEw1MCAyMkw3MSA3NE0zNCA1Mkg2Nk0zMSA2MUg2OSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjYiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMiA4MmgxMiIgc3Ryb2tlPSIjYzgyMDJmIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDQgODJoMTIiIHN0cm9rZT0iIzEzOGE0YiIgc3Ryb2tlLXdpZHRoPSI1Ii8+PHBhdGggZD0iTTU2IDgyaDEyIiBzdHJva2U9IiMxNzQ3YTYiIHN0cm9rZS13aWR0aD0iNSIvPjwvc3ZnPg=="><link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0OCIgZmlsbD0iIzBkMWIyZSIvPjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQxIiBmaWxsPSJub25lIiBzdHJva2U9IiNkOWE4MzIiIHN0cm9rZS13aWR0aD0iMyIvPjxwYXRoIGQ9Ik0yOSA3NEw1MCAyMkw3MSA3NE0zNCA1Mkg2Nk0zMSA2MUg2OSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjYiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMiA4MmgxMiIgc3Ryb2tlPSIjYzgyMDJmIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDQgODJoMTIiIHN0cm9rZT0iIzEzOGE0YiIgc3Ryb2tlLXdpZHRoPSI1Ii8+PHBhdGggZD0iTTU2IDgyaDEyIiBzdHJva2U9IiMxNzQ3YTYiIHN0cm9rZS13aWR0aD0iNSIvPjwvc3ZnPg==">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--r:#c8202f;--g:#138a4b;--b:#1747a6;--n:#0d1b2e}*{box-sizing:border-box}
@@ -176,7 +176,7 @@ const toggleHide=()=>{hide=!hide;try{localStorage.setItem('bankhide',hide?'1':'0
 const withdraw=()=>act(d=>{const u=active(d),n=amount('wamt'); take(u,'bal',n); log(d,me,'Bank',n,'Withdrawal','Withdrawal')},'Withdrawn');
 const search=()=>{const q=val('q').toLowerCase(),f=val('acc');$('res').innerHTML=list(db.tx.filter(x=>(!f||x.a===f||x.b===f)&&[x.id,x.a,x.b,x.note,x.cat].join(' ').toLowerCase().includes(q)))};
 const opts=a=>a.map(n=>`<option>${esc(n)}</option>`).join('');
-const card=u=>`<div class="card" style="background-color:${esc(u.color)}"><div class="top"><span><b>AVENA BANK</b><small>Republic of Avena</small></span><span class="sym">₳</span></div>
+const card=u=>`<div class="card" style="background-color:${esc(u.color)}"><div class="top"><span><b>AVENA BANK</b><small>Republic of Avena</small></span>${logo(46)}</div>
 <div class="top"><i class="chip"></i><span class="wave">)))</span></div><div class="num">${esc(u.num)}</div>
 <div class="top"><span><small>Account holder</small>${esc(me.toUpperCase())}</span><span><small>Currency</small>Aurum</span></div><i class="flag"></i></div>`;
 function adminPage(){
@@ -233,7 +233,8 @@ const buy=id=>{if(confirm('Buy this item?')) return act(d=>{const u=active(d),x=
 const order=(id,status)=>act(d=>{const o=d.orders.find(x=>x.id===id); if(!o||o.status==='Delivered'||o.status==='Refunded') throw Error('Order is already closed.'); if(status==='Refunded'){const u=user(d,o.user); if(d.treasury<o.price) throw Error('Not enough in the Treasury.'); d.treasury=cents(d.treasury-o.price); add(u,'bal',o.price); log(d,'Treasury',o.user,o.price,'Refund: '+o.name,'Shop')} o.status=status; audit(d,o.name+' for '+o.user+': '+status)},'Order updated');
 const coins=back=>act(d=>{const n=val('cwho'),u=user(d,n),x=amount('camt'); if(u.frozen) throw Error('That account is frozen.'); if(back){if(x>d.coins) throw Error('That is more than the coins handed out.'); d.coins=cents(d.coins-x); add(u,'bal',x); log(d,'Coins',n,x,'Coins deposited','Coins')}else{take(u,'bal',x); d.coins=cents(d.coins+x); log(d,n,'Coins',x,'Coins withdrawn','Coins')} audit(d,(back?'Took coins from ':'Gave coins to ')+n+': '+money(x))});
 const orderRow=o=>`<p><b>${esc(o.name)}</b> ${money(o.price)}<br><small>${esc(o.user)}, ${new Date(o.t).toLocaleDateString()}, ${esc(o.status)}</small></p>`;
-const head='<h1>Avena Bank</h1><p><small>Banking for the Republic.</small></p>';
+const logo=size=>`<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjUwIiByPSI0OCIgZmlsbD0iIzBkMWIyZSIvPjxjaXJjbGUgY3g9IjUwIiBjeT0iNTAiIHI9IjQxIiBmaWxsPSJub25lIiBzdHJva2U9IiNkOWE4MzIiIHN0cm9rZS13aWR0aD0iMyIvPjxwYXRoIGQ9Ik0yOSA3NEw1MCAyMkw3MSA3NE0zNCA1Mkg2Nk0zMSA2MUg2OSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjYiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0zMiA4MmgxMiIgc3Ryb2tlPSIjYzgyMDJmIiBzdHJva2Utd2lkdGg9IjUiLz48cGF0aCBkPSJNNDQgODJoMTIiIHN0cm9rZT0iIzEzOGE0YiIgc3Ryb2tlLXdpZHRoPSI1Ii8+PHBhdGggZD0iTTU2IDgyaDEyIiBzdHJva2U9IiMxNzQ3YTYiIHN0cm9rZS13aWR0aD0iNSIvPjwvc3ZnPg==" width="${size}" height="${size}" alt="Avena Bank logo">`;
+const head=logo(84)+'<h1>Avena Bank</h1><p><small>Banking for the Republic.</small></p>';
 function render(){
   let h;
   if(me&&me!=='admin'&&!db.users[me]) me=null;
@@ -244,7 +245,7 @@ function render(){
   else{
     const pages=me==='admin'?adminPage():userPage();
     if(!pages[view]) view='Overview';
-    h='<nav><b>Avena Bank</b>'+Object.keys(pages).map(k=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${k}</button>`).join('')+'</nav>'
+    h='<nav><b>'+logo(56)+'<br>Avena Bank</b>'+Object.keys(pages).map(k=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${k}</button>`).join('')+'</nav>'
      +`<h1>${view==='Overview'?(me==='admin'?'Administration':'Welcome back, '+esc(me)):view}</h1>`+pages[view]();
   }
   $('app').innerHTML=h;
