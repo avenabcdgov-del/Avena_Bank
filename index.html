@@ -95,7 +95,7 @@ async function login(){
     const n=val('name').toLowerCase(), p=val('pin');
     if(n==='admin'){ if(await hash('admin:'+p)!==db.admin) throw Error('Wrong password.'); }
     else if(!Object.hasOwn(db.users,n)||await hash(n+':'+p)!==db.users[n].pin) throw Error('Wrong name or PIN.');
-    me=n; render();
+    me=n; render(); await autoPay();
   }catch(e){say(e.message)}
 }
 const logout=()=>{me=null;render()};
@@ -120,6 +120,17 @@ const adjust=sign=>act(d=>{const t=val('who'),u=user(d,t),n=amount('aamt'); sign
 const freeze=()=>act(d=>{const u=user(d,val('who')); u.frozen=!u.frozen; audit(d,(u.frozen?'Froze ':'Unfroze ')+val('who'))},'Freeze changed');
 const delAcct=()=>{const t=val('who'); if(t&&confirm('Delete '+t+'? This cannot be undone.')) return act(d=>{user(d,t); delete d.users[t]; audit(d,'Deleted account '+t)},'Account deleted')};
 const interest=()=>act(d=>{const rate=amount('rate')/100; for(const [n,u] of Object.entries(d.users)){const x=Math.round(u.sav*rate*100)/100; if(x>0&&!u.frozen){add(u,'sav',x);log(d,'Bank',n,x,'Interest','Interest')}} audit(d,'Paid '+val('rate')+'% savings interest')},'Interest paid');
+const DAY=864e5;
+function payDue(d){
+  const a=d.cfg.auto; if(!a) return;
+  while(Date.now()>=a.next){
+    for(const [n,u] of Object.entries(d.users)){const x=Math.round(u.sav*a.pct)/100; if(x>0&&!u.frozen&&(u.created||0)<=a.next){add(u,'sav',x);log(d,'Bank',n,x,'Interest','Interest')}}
+    a.next+=a.days*DAY;
+  }
+}
+const autoPay=async()=>{if(db.cfg.auto&&Date.now()>=db.cfg.auto.next) await act(payDue,'Scheduled interest paid')};
+const setAuto=()=>act(d=>{const pct=amount('apct'),days=Math.floor(Number(val('adays'))); if(!(days>=1&&days<=365)) throw Error('Enter 1 to 365 days.'); if(pct>100) throw Error('Use 100% or less.'); payDue(d); d.cfg.auto={pct,days,next:Date.now()+days*DAY}; audit(d,'Automatic interest: '+pct+'% every '+days+' days')},'Schedule saved');
+const stopAuto=()=>act(d=>{payDue(d); delete d.cfg.auto; audit(d,'Automatic interest turned off')},'Turned off');
 const settings=()=>act(d=>{d.cfg.loanMax=amount('max'); audit(d,'Loan limit set to '+money(d.cfg.loanMax))});
 
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`;
@@ -152,7 +163,7 @@ function adminPage(){
       +box('Manage account',who+inp('eid','Avena ID (leave blank to clear)')+btn('Set Avena ID','setId()')+inp('aamt','Amount (₳)','number')+`<div class="row">${btn('Add money','adjust(1)','alt')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()')}${btn('Delete account','delAcct()','red')}</div>`)
       +box('All accounts',names.map(n=>{const u=db.users[n];return `<p><b>${esc(n)}</b> ${u.frozen?'<span class="out">Frozen</span>':'<span class="in">Active</span>'}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Balance ${money(u.bal)}, savings ${money(u.sav)}, loan ${money(u.loan)}</small></p>`}).join('')),
     Transactions:()=>box('Search',inp('q','Name, ID or description')+`<select id="acc" aria-label="Filter by account"><option value="">All accounts</option>${opts(names)}</select>`+btn('Search','search()'))+'<div id="res">'+list(db.tx)+'</div>',
-    'Financial controls':()=>box('Savings interest',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()','alt'))+box('Loan limit: '+money(db.cfg.loanMax),inp('max','New limit (₳)','number')+btn('Change limit','settings()'))+box('Converter: ₳1 = CA$'+rate(),inp('cad','Canadian dollars per ₳1','number')+btn('Change rate','setRate()')),
+    'Financial controls':()=>box('Automatic interest',`<small>${db.cfg.auto?db.cfg.auto.pct+'% every '+db.cfg.auto.days+' days, next on '+new Date(db.cfg.auto.next).toLocaleDateString():'Off'}</small>`+inp('apct','Interest % each time','number',1)+inp('adays','Every how many days','number',30)+btn('Save schedule','setAuto()','alt')+btn('Turn off','stopAuto()'))+box('Savings interest',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()','alt'))+box('Loan limit: '+money(db.cfg.loanMax),inp('max','New limit (₳)','number')+btn('Change limit','settings()'))+box('Converter: ₳1 = CA$'+rate(),inp('cad','Canadian dollars per ₳1','number')+btn('Change rate','setRate()')),
     Settings:()=>box('Administrator',btn('Log out','out()','red'))
   };
 }
