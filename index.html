@@ -142,7 +142,7 @@ function adminPage(){
       +box('Manage account',who+inp('aamt','Amount (₳)','number')+`<div class="row">${btn('Add money','adjust(1)','alt')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()')}${btn('Delete account','delAcct()','red')}</div>`)
       +box('All accounts',names.map(n=>{const u=db.users[n];return `<p><b>${esc(n)}</b> ${u.frozen?'<span class="out">Frozen</span>':'<span class="in">Active</span>'}<br><small>${esc(u.num)}<br>Balance ${money(u.bal)}, savings ${money(u.sav)}, loan ${money(u.loan)}</small></p>`}).join('')),
     Transactions:()=>box('Search',inp('q','Name, ID or description')+`<select id="acc" aria-label="Filter by account"><option value="">All accounts</option>${opts(names)}</select>`+btn('Search','search()'))+'<div id="res">'+list(db.tx)+'</div>',
-    'Financial controls':()=>box('Savings interest',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()','alt'))+box('Loan limit: '+money(db.cfg.loanMax),inp('max','New limit (₳)','number')+btn('Change limit','settings()')),
+    'Financial controls':()=>box('Savings interest',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()','alt'))+box('Loan limit: '+money(db.cfg.loanMax),inp('max','New limit (₳)','number')+btn('Change limit','settings()'))+box('Converter: ₳1 = CA$'+rate(),inp('cad','Canadian dollars per ₳1','number')+btn('Change rate','setRate()')),
     Settings:()=>box('Administrator',btn('Log out','out()','red'))
   };
 }
@@ -151,7 +151,7 @@ function userPage(){
   const stats='<div class="grid">'+stat('Main account',bal(u.bal))+stat('Savings',bal(u.sav))+stat('Loan owed',bal(u.loan))+'</div>';
   return {
     Overview:()=>`<p>${u.frozen?'<b class="out">Account frozen</b>':'<b class="in">Account active</b>'}<br><small>Account ${esc(u.num)}</small></p>`+stats
-      +box('Quick actions',`<div class="row">${btn('↗ Send money',"go('Transfers')",'alt')}${btn('＋ Deposit',"say('Deposits are made by a bank administrator.')")}${btn('↓ Withdraw',"go('Accounts')")}</div><div class="row">${btn('→ To savings',"go('Savings')")}${btn('← From savings',"go('Savings')")}${btn('≡ Transactions',"go('Transactions')")}</div>`)+list(tx.slice(0,5),'Recent activity'),
+      +box('Quick actions',`<div class="row">${btn('↗ Send money',"go('Transfers')",'alt')}${btn('＋ Deposit',"say('Deposits are made by a bank administrator.')")}${btn('↓ Withdraw',"go('Accounts')")}</div><div class="row">${btn('→ To savings',"go('Savings')")}${btn('← From savings',"go('Savings')")}${btn('≡ Transactions',"go('Transactions')")}</div>`)+converter()+list(tx.slice(0,5),'Recent activity'),
     Accounts:()=>card(u)+stats+box('Withdraw',inp('wamt','Amount (₳)','number')+btn('Withdraw','withdraw()')),
     Transfers:()=>box('Send money',`<select id="to" aria-label="Send to">${opts(Object.keys(db.users).filter(n=>n!==me))}</select>`+inp('samt','Amount (₳)','number')+inp('note','Description')+btn('Send money','send()','alt')),
     Savings:()=>stat('Savings balance',bal(u.sav))+stat('Interest received',bal(sv.filter(x=>x.cat==='Interest').reduce((t,x)=>t+x.amt,0)))+box('Move money',`<small>Main account: ${bal(u.bal)}</small>`+inp('vamt','Amount (₳)','number')+`<div class="row">${btn('To savings',"move('bal','sav')",'alt')}${btn('From savings',"move('sav','bal')")}</div>`)+list(sv,'Savings history'),
@@ -160,6 +160,10 @@ function userPage(){
     Settings:()=>box('Account',`<p>${esc(me)}<br><small>${esc(u.num)}<br>Currency: AvenaBank, unit Aurum (₳, AVB provisional)</small></p>`)+box('Card colour',card(u)+`<input type="color" aria-label="Card colour" value="${esc(u.color)}" onchange="recolor(this.value)">`)+box('Display',btn(hide?'Show balances':'Hide balances','toggleHide()'))+btn('Log out','out()','red')
   };
 }
+const rate=()=>Number(db.cfg.cadRate)||1;
+const convert=()=>{const n=Number(val('cv'));$('cvr').textContent=n>0?money(n)+' ≈ '+(n*rate()).toLocaleString('en-CA',{style:'currency',currency:'CAD'}):''};
+const setRate=()=>act(d=>{d.cfg.cadRate=amount('cad'); audit(d,'Pretend rate set to ₳1 = CA$'+d.cfg.cadRate)},'Rate changed');
+const converter=()=>box('Aurum to Canadian dollars','<input id="cv" type="number" min="0" step="0.01" placeholder="Amount (₳)" aria-label="Amount in Aurum" oninput="convert()"><p class="big" id="cvr"></p><small>Pretend rate: ₳1 = CA$'+rate()+'. Unofficial estimate, Aurum cannot be exchanged for real money.</small>');
 const head='<h1>Avena Bank</h1><p><small>Banking for the Republic.</small></p>';
 function render(){
   let h;
