@@ -106,13 +106,15 @@ const borrow=()=>act(d=>{const u=active(d),n=amount('lamt'); if(u.loan+n>d.cfg.l
 const repay=()=>act(d=>{const u=active(d),n=amount('lamt'); if(n>u.loan) throw Error('You do not owe that much.'); take(u,'bal',n); take(u,'loan',n); log(d,me,'Loan',n,'Repaid','Loan')});
 const recolor=c=>act(d=>{user(d,me).color=c});
 
+const cleanId=(d,id,n)=>{if(id&&Object.entries(d.users).some(([k,u])=>k!==n&&(u.aid||'').toUpperCase()===id.toUpperCase())) throw Error('That Avena ID is already on another account.'); return id};
+const setId=()=>act(d=>{const n=val('who'),u=user(d,n); u.aid=cleanId(d,val('eid'),n); audit(d,(u.aid?'Set':'Cleared')+' Avena ID for '+n)},'Avena ID saved');
 const newAcct=()=>act(async d=>{
   const n=val('nn').toLowerCase(), p=val('np');
   if(!/^[a-z0-9_]{2,16}$/.test(n)||['admin','loan','bank','constructor','__proto__'].includes(n)) throw Error('Pick a name with 2–16 letters or numbers.');
   if(Object.hasOwn(d.users,n)) throw Error('That name is taken.');
   if(p.length<4) throw Error('PIN needs 4+ characters.');
   const num='0000 '+[1,2,3].map(()=>String(Math.floor(Math.random()*1e4)).padStart(4,'0')).join(' ');
-  d.users[n]={pin:await hash(n+':'+p),bal:0,sav:0,loan:0,frozen:false,color:'#0d1b2e',num,created:Date.now()}; audit(d,'Created account '+n);
+  d.users[n]={pin:await hash(n+':'+p),bal:0,sav:0,loan:0,frozen:false,color:'#0d1b2e',num,created:Date.now(),aid:cleanId(d,val('nid'),n)}; audit(d,'Created account '+n);
 },'Account created');
 const adjust=sign=>act(d=>{const t=val('who'),u=user(d,t),n=amount('aamt'); sign>0?add(u,'bal',n):take(u,'bal',n); log(d,sign>0?'Bank':t,sign>0?t:'Bank',n,'Admin','Admin adjustment'); audit(d,(sign>0?'Added ':'Removed ')+money(n)+' for '+t)});
 const freeze=()=>act(d=>{const u=user(d,val('who')); u.frozen=!u.frozen; audit(d,(u.frozen?'Froze ':'Unfroze ')+val('who'))},'Freeze changed');
@@ -146,9 +148,9 @@ function adminPage(){
   const who=`<select id="who" aria-label="Account">${opts(names)}</select>`;
   return {
     Overview:()=>'<div class="grid">'+stat('Accounts',all.length)+stat('In accounts',sum('bal'))+stat('In savings',sum('sav'))+stat('Loans owed',sum('loan'))+stat('Frozen',all.filter(u=>u.frozen).length)+'</div>'+box('Activity log',db.audit.slice(0,50).map(a=>`<p>${esc(a.text)}<br><small>${new Date(a.t).toLocaleString()}</small></p>`).join('')||'<small>No actions yet.</small>'),
-    Accounts:()=>box('New account',inp('nn','Username')+inp('np','PIN','password')+btn('Create account','newAcct()','alt'))
-      +box('Manage account',who+inp('aamt','Amount (₳)','number')+`<div class="row">${btn('Add money','adjust(1)','alt')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()')}${btn('Delete account','delAcct()','red')}</div>`)
-      +box('All accounts',names.map(n=>{const u=db.users[n];return `<p><b>${esc(n)}</b> ${u.frozen?'<span class="out">Frozen</span>':'<span class="in">Active</span>'}<br><small>${esc(u.num)}<br>Balance ${money(u.bal)}, savings ${money(u.sav)}, loan ${money(u.loan)}</small></p>`}).join('')),
+    Accounts:()=>box('New account',inp('nn','Username')+inp('np','PIN','password')+inp('nid','Avena ID (optional)')+btn('Create account','newAcct()','alt'))
+      +box('Manage account',who+inp('eid','Avena ID (leave blank to clear)')+btn('Set Avena ID','setId()')+inp('aamt','Amount (₳)','number')+`<div class="row">${btn('Add money','adjust(1)','alt')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()')}${btn('Delete account','delAcct()','red')}</div>`)
+      +box('All accounts',names.map(n=>{const u=db.users[n];return `<p><b>${esc(n)}</b> ${u.frozen?'<span class="out">Frozen</span>':'<span class="in">Active</span>'}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Balance ${money(u.bal)}, savings ${money(u.sav)}, loan ${money(u.loan)}</small></p>`}).join('')),
     Transactions:()=>box('Search',inp('q','Name, ID or description')+`<select id="acc" aria-label="Filter by account"><option value="">All accounts</option>${opts(names)}</select>`+btn('Search','search()'))+'<div id="res">'+list(db.tx)+'</div>',
     'Financial controls':()=>box('Savings interest',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()','alt'))+box('Loan limit: '+money(db.cfg.loanMax),inp('max','New limit (₳)','number')+btn('Change limit','settings()'))+box('Converter: ₳1 = CA$'+rate(),inp('cad','Canadian dollars per ₳1','number')+btn('Change rate','setRate()')),
     Settings:()=>box('Administrator',btn('Log out','out()','red'))
@@ -165,7 +167,7 @@ function userPage(){
     Savings:()=>stat('Savings balance',bal(u.sav))+stat('Interest received',bal(sv.filter(x=>x.cat==='Interest').reduce((t,x)=>t+x.amt,0)))+box('Move money',`<small>Main account: ${bal(u.bal)}</small>`+inp('vamt','Amount (₳)','number')+`<div class="row">${btn('To savings',"move('bal','sav')",'alt')}${btn('From savings',"move('sav','bal')")}</div>`)+list(sv,'Savings history'),
     Loans:()=>'<div class="grid">'+stat('Outstanding',bal(u.loan))+stat('Available to borrow',bal(Math.max(0,db.cfg.loanMax-u.loan)))+'</div>'+box('Borrow or repay',inp('lamt','Amount (₳)','number')+`<div class="row">${btn('Borrow','borrow()','alt')}${btn('Repay','repay()')}</div>`)+list(tx.filter(x=>x.cat==='Loan'),'Loan history'),
     Transactions:()=>list(tx),
-    Settings:()=>box('Account',`<p>${esc(me)}<br><small>${esc(u.num)}<br>Currency: AvenaBank, unit Aurum (₳, AVB provisional)</small></p>`)+box('Card colour',card(u)+`<input type="color" aria-label="Card colour" value="${esc(u.color)}" onchange="recolor(this.value)">`)+box('Display',btn(hide?'Show balances':'Hide balances','toggleHide()'))+btn('Log out','out()','red')
+    Settings:()=>box('Account',`<p>${esc(me)}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Currency: AvenaBank, unit Aurum (₳, AVB provisional)</small></p>`)+box('Card colour',card(u)+`<input type="color" aria-label="Card colour" value="${esc(u.color)}" onchange="recolor(this.value)">`)+box('Display',btn(hide?'Show balances':'Hide balances','toggleHide()'))+btn('Log out','out()','red')
   };
 }
 const rate=()=>Number(db.cfg.cadRate)||1;
