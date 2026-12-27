@@ -38,6 +38,7 @@ const uid=()=>'AVB-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toS
 // Adds missing fields to old data. Nothing existing is changed.
 function upgrade(d){
   d.audit=d.audit||[];
+  d.shop=d.shop||[]; d.orders=d.orders||[]; d.coins=d.coins||0;
   d.treasury=d.treasury??100000;
   d.cfg.ref=d.cfg.ref||supply(d);
   d.tx.forEach((x,i)=>{x.id=x.id||'AVB-OLD-'+x.t.toString(36)+'-'+(d.tx.length-i);
@@ -112,7 +113,7 @@ const cleanId=(d,id,n)=>{if(id&&Object.entries(d.users).some(([k,u])=>k!==n&&(u.
 const setId=()=>act(d=>{const n=val('who'),u=user(d,n); u.aid=cleanId(d,val('eid'),n); audit(d,(u.aid?'Set':'Cleared')+' Avena ID for '+n)},'Avena ID saved');
 const newAcct=()=>act(async d=>{
   const n=val('nn').toLowerCase(), p=val('np');
-  if(!/^[a-z0-9_]{2,16}$/.test(n)||['admin','loan','bank','treasury','constructor','__proto__'].includes(n)) throw Error('Pick a name with 2–16 letters or numbers.');
+  if(!/^[a-z0-9_]{2,16}$/.test(n)||['admin','loan','bank','treasury','coins','constructor','__proto__'].includes(n)) throw Error('Pick a name with 2–16 letters or numbers.');
   if(Object.hasOwn(d.users,n)) throw Error('That name is taken.');
   if(p.length<4) throw Error('PIN needs 4+ characters.');
   const num='0000 '+[1,2,3].map(()=>String(Math.floor(Math.random()*1e4)).padStart(4,'0')).join(' ');
@@ -187,6 +188,10 @@ function adminPage(){
       +box('Manage account',who+inp('eid','Avena ID (leave blank to clear)')+btn('Set Avena ID','setId()')+inp('aamt','Amount (₳)','number')+`<div class="row">${btn('Add money','adjust(1)','alt')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()')}${btn('Delete account','delAcct()','red')}</div>`)
       +box('All accounts',names.map(n=>{const u=db.users[n];return `<p><b>${esc(n)}</b> ${u.frozen?'<span class="out">Frozen</span>':'<span class="in">Active</span>'}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Balance ${money(u.bal)}, savings ${money(u.sav)}, loan ${money(u.loan)}</small></p>`}).join('')),
     Transactions:()=>box('Search',inp('q','Name, ID or description')+`<select id="acc" aria-label="Filter by account"><option value="">All accounts</option>${opts(names)}</select>`+btn('Search','search()'))+'<div id="res">'+list(db.tx)+'</div>',
+    Shop:()=>box('Add item',inp('iname','Item name')+inp('iprice','Price (₳)','number')+inp('istock','Stock','number').replace('min="0.01"','min="0"')+btn('Add item','addItem()','alt'))
+      +box('Manage items',`<select id="item" aria-label="Item">${db.shop.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${x.stock} left)</option>`).join('')}</select>`+inp('nstock','New stock','number').replace('min="0.01"','min="0"')+btn('Set stock','editItem()')+btn('Remove item','editItem(true)','red'))
+      +box('Orders',db.orders.map(o=>orderRow(o)+(o.status==='Ordered'||o.status==='Ready'?`<div class="row">${btn('Ready',`order('${esc(o.id)}','Ready')`)}${btn('Delivered',`order('${esc(o.id)}','Delivered')`,'alt')}${btn('Refund',`order('${esc(o.id)}','Refunded')`,'red')}</div>`:'')).join('')||'<small>No orders yet.</small>')
+      +box('Coins handed out: '+money(db.coins),`<select id="cwho" aria-label="Account">${opts(names)}</select>`+inp('camt','Amount (₳)','number')+`<div class="row">${btn('Give coins','coins()','alt')}${btn('Take coins back','coins(true)')}</div>`),
     Treasury:()=>{const p=db.cfg.pay;return stat('Republic Treasury',money(db.treasury))
       +box('Payday',`<small>${p?'Every '+p.days+' days, '+p.tax+'% tax, next on '+new Date(p.next).toLocaleDateString():'Off'}</small>`+inp('pdays','Every how many days','number',p?p.days:30)+inp('tax','Income tax %','number',p?p.tax:10)+btn('Save payday','setPay()','alt')+`<div class="row">${btn('Pay salaries now','runPay()')}${btn('Turn off','stopPay()')}</div>`)
       +box('Salaries',`<select id="emp" aria-label="Employee">${opts(names)}</select>`+inp('sal','Salary per payday (₳)','number')+btn('Set salary','setSalary()','alt')+btn('Stop salary','setSalary(true)')+names.filter(n=>db.users[n].salary>0).map(n=>`<p>${esc(n)}: ${money(db.users[n].salary)}</p>`).join(''))
@@ -208,11 +213,12 @@ function userPage(){
     Transfers:()=>box('Send money',`<select id="to" aria-label="Send to">${opts(Object.keys(db.users).filter(n=>n!==me))}</select>`+inp('samt','Amount (₳)','number')+(db.cfg.ttax?`<small>Transfer tax: ${db.cfg.ttax}% extra</small>`:'')+inp('note','Description')+btn('Send money','send()','alt')),
     Savings:()=>stat('Savings balance',bal(u.sav))+stat('Interest received',bal(sv.filter(x=>x.cat==='Interest').reduce((t,x)=>t+x.amt,0)))+box('Move money',`<small>Main account: ${bal(u.bal)}</small>`+inp('vamt','Amount (₳)','number')+`<div class="row">${btn('To savings',"move('bal','sav')",'alt')}${btn('From savings',"move('sav','bal')")}</div>`)+list(sv,'Savings history'),
     Loans:()=>'<div class="grid">'+stat('Outstanding',bal(u.loan))+stat('Available to borrow',bal(Math.max(0,db.cfg.loanMax-u.loan)))+'</div>'+box('Borrow or repay',inp('lamt','Amount (₳)','number')+`<div class="row">${btn('Borrow','borrow()','alt')}${btn('Repay','repay()')}</div>`)+list(tx.filter(x=>x.cat==='Loan'),'Loan history'),
+    Shop:()=>`<p><small>Your balance: ${bal(u.bal)}</small></p>`+(db.shop.map(x=>box(esc(x.name),`<div class="big">${money(x.price)}</div><small>${x.stock} left</small>`+(x.stock>0?btn('Buy',`buy('${esc(x.id)}')`,'alt'):'<p class="out">Sold out</p>'))).join('')||box('Shop','<small>Nothing for sale yet.</small>'))+box('My orders',db.orders.filter(o=>o.user===me).map(orderRow).join('')||'<small>No orders yet.</small>'),
     Transactions:()=>list(tx),
     Settings:()=>box('Account',`<p>${esc(me)}<br><small>${esc(u.num)}<br>Avena ID: ${esc(u.aid||'none')}<br>Salary: ${money(u.salary||0)}${db.cfg.pay?', tax '+db.cfg.pay.tax+'%':''}<br>Currency: AvenaBank, unit Aurum (₳, AVB provisional)</small></p>`)+box('Card colour',card(u)+`<input type="color" aria-label="Card colour" value="${esc(u.color)}" onchange="recolor(this.value)">`)+box('Display',btn(hide?'Show balances':'Hide balances','toggleHide()'))+btn('Log out','out()','red')
   };
 }
-const supply=d=>Math.round(Object.values(d.users).reduce((t,u)=>t+u.bal+u.sav,d.treasury)*100)/100;
+const supply=d=>Math.round(Object.values(d.users).reduce((t,u)=>t+u.bal+u.sav,d.treasury+(d.coins||0))*100)/100;
 // Pretend value: more Aurum in existence means each one is worth less
 const rate=(extra=0)=>(Number(db.cfg.cadRate)||1)*db.cfg.ref/Math.max(1,supply(db)+extra);
 const fx=n=>'CA$'+n.toFixed(4);
@@ -221,6 +227,12 @@ const setTaxes=()=>act(d=>{const t=Number(val('ttax')),w=Number(val('wtax')); if
 const convert=()=>{const n=Number(val('cv'));$('cvr').textContent=n>0?money(n)+' ≈ '+(n*rate()).toLocaleString('en-CA',{style:'currency',currency:'CAD'}):''};
 const setRate=()=>act(d=>{d.cfg.cadRate=amount('cad'); d.cfg.ref=supply(d); audit(d,'Pretend rate set to ₳1 = CA$'+d.cfg.cadRate)},'Rate changed');
 const converter=()=>box('Aurum to Canadian dollars','<input id="cv" type="number" min="0" step="0.01" placeholder="Amount (₳)" aria-label="Amount in Aurum" oninput="convert()"><p class="big" id="cvr"></p><small>Pretend rate: ₳1 = '+fx(rate())+'. Unofficial estimate, Aurum cannot be exchanged for real money.</small>');
+const addItem=()=>act(d=>{const name=val('iname'),price=amount('iprice'),stock=Math.floor(Number(val('istock'))); if(!name) throw Error('Name the item.'); if(!(stock>=0)) throw Error('Enter the stock.'); d.shop.push({id:uid(),name,price,stock}); audit(d,'Added shop item '+name)},'Item added');
+const editItem=drop=>act(d=>{const i=d.shop.findIndex(x=>x.id===val('item')); if(i<0) throw Error('Pick an item.'); const x=d.shop[i]; if(drop) d.shop.splice(i,1); else{const n=Math.floor(Number(val('nstock'))); if(!(val('nstock')!==''&&n>=0)) throw Error('Enter the stock.'); x.stock=n} audit(d,(drop?'Removed ':'Restocked ')+x.name)},'Shop updated');
+const buy=id=>{if(confirm('Buy this item?')) return act(d=>{const u=active(d),x=d.shop.find(i=>i.id===id); if(!x||x.stock<1) throw Error('Sold out.'); take(u,'bal',x.price); x.stock--; d.treasury=cents(d.treasury+x.price); d.orders.unshift({id:uid(),user:me,name:x.name,price:x.price,status:'Ordered',t:Date.now()}); log(d,me,'Treasury',x.price,'Shop: '+x.name,'Shop')},'Order placed')};
+const order=(id,status)=>act(d=>{const o=d.orders.find(x=>x.id===id); if(!o||o.status==='Delivered'||o.status==='Refunded') throw Error('Order is already closed.'); if(status==='Refunded'){const u=user(d,o.user); if(d.treasury<o.price) throw Error('Not enough in the Treasury.'); d.treasury=cents(d.treasury-o.price); add(u,'bal',o.price); log(d,'Treasury',o.user,o.price,'Refund: '+o.name,'Shop')} o.status=status; audit(d,o.name+' for '+o.user+': '+status)},'Order updated');
+const coins=back=>act(d=>{const n=val('cwho'),u=user(d,n),x=amount('camt'); if(u.frozen) throw Error('That account is frozen.'); if(back){if(x>d.coins) throw Error('That is more than the coins handed out.'); d.coins=cents(d.coins-x); add(u,'bal',x); log(d,'Coins',n,x,'Coins deposited','Coins')}else{take(u,'bal',x); d.coins=cents(d.coins+x); log(d,n,'Coins',x,'Coins withdrawn','Coins')} audit(d,(back?'Took coins from ':'Gave coins to ')+n+': '+money(x))});
+const orderRow=o=>`<p><b>${esc(o.name)}</b> ${money(o.price)}<br><small>${esc(o.user)}, ${new Date(o.t).toLocaleDateString()}, ${esc(o.status)}</small></p>`;
 const head='<h1>Avena Bank</h1><p><small>Banking for the Republic.</small></p>';
 function render(){
   let h;
