@@ -1,26 +1,41 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avena Bank</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#e9f1ec;color:#10302b;font:16px/1.5 'Bricolage Grotesque',sans-serif}
-main{max-width:520px;margin:auto;padding:20px}h1{margin:0 0 16px;font-size:2rem}h2{font-size:1.1rem;margin:0 0 8px}
-section{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px}
-input,select,button{font:inherit;width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #a9bfb5}
-button{background:#10302b;color:#fff;border:0;cursor:pointer;font-weight:700}button.alt{background:#d9a832;color:#10302b}
-.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:90px}
-.card{aspect-ratio:1.6;border-radius:18px;padding:22px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;margin-bottom:6px;text-shadow:0 1px 3px #0008;box-shadow:0 14px 28px #10302b40}
-.chip{width:46px;height:34px;border-radius:7px;background:#d9a832}.num{font-size:1.35rem;letter-spacing:3px}.big{font-size:2rem;font-weight:700}
-li{border-top:1px solid #dde7e2;padding:6px 0;list-style:none}ul{padding:0;margin:0}
-#msg{position:fixed;bottom:12px;left:12px;right:12px;background:#d9a832;padding:12px;border-radius:10px;display:none}
-</style></head><body><main id="app"></main><div id="msg" role="status"></div>
+:root{--r:#c8202f;--g:#138a4b;--b:#1747a6;--n:#0d1b2e}*{box-sizing:border-box}
+body{margin:0;background:#f4f6f9;color:var(--n);font:15px/1.5 Manrope,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:20px 16px 90px}body.busy main{opacity:.6;pointer-events:none}
+h1{margin:0 0 14px;font-size:1.6rem}h2{font-size:1rem;margin:0 0 6px}small{color:#5b6779}
+section{background:#fff;border:1px solid #e1e6ee;border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 4px 14px #0d1b2e0d}
+input,select,button{font:inherit;width:100%;padding:11px;margin-top:8px;border-radius:10px;border:1px solid #c9d1dd;background:#fff;color:inherit}
+input[type=color]{height:46px;padding:4px}button{background:var(--n);color:#fff;border:0;font-weight:600;cursor:pointer;transition:.15s}button:hover{filter:brightness(1.3)}button.alt{background:var(--g)}button.red{background:var(--r)}
+.row,.grid{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:110px}.grid section{flex:1;min-width:145px}
+.big{font-size:1.5rem;font-weight:800;overflow-wrap:anywhere}
+.card{aspect-ratio:1.6;max-width:390px;border-radius:18px;padding:20px;margin-bottom:14px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;text-shadow:0 1px 3px #000a;box-shadow:0 14px 28px #0d1b2e40;border-bottom:7px solid;border-image:linear-gradient(90deg,var(--r) 33%,#fff 33% 66%,var(--b) 66%) 0 0 1}
+.num{font-size:1.2rem;letter-spacing:2px}
+.tx{display:flex;justify-content:space-between;gap:10px;background:none;color:inherit;text-align:left;border-top:1px solid #e1e6ee;border-radius:0;margin:0}.tx:hover{background:#f4f6f9;filter:none}.in{color:var(--g)}.out{color:var(--r)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;overflow-x:auto;background:var(--n);padding:6px}nav button{width:auto;flex:1 0 auto;margin:0;background:none;font-size:.8rem}nav button.on{background:var(--g)}nav b{display:none}
+@media(min-width:800px){nav{top:0;right:auto;width:210px;flex-direction:column;padding:20px 12px}nav button{flex:0;text-align:left;font-size:.95rem}nav b{display:block;color:#fff;margin:0 0 20px 10px}main{max-width:1000px;padding:28px}body.app main{margin-left:230px}}
+dialog{border:0;border-radius:16px;width:min(90vw,380px);overflow-wrap:anywhere}
+#msg{position:fixed;bottom:70px;left:12px;right:12px;background:var(--n);color:#fff;border-left:6px solid var(--g);padding:12px;border-radius:10px;display:none;z-index:2}
+</style></head><body><main id="app"></main><dialog id="dlg"></dialog><div id="msg" role="status"></div>
 <script>
 const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
 let gh=null; try{gh=JSON.parse(localStorage.getItem('bankgh'))}catch(e){}
-let db=null, me=null, busy=false, timer;
+let db=null, me=null, busy=false, timer, view='Overview', hide=false;
+try{hide=localStorage.getItem('bankhide')==='1'}catch(e){}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const say=t=>{$('msg').textContent=t;$('msg').style.display='block';clearTimeout(timer);timer=setTimeout(()=>$('msg').style.display='none',3500)};
 const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
-const money=n=>esc(db.cfg.sym)+Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=n=>'₳'+Number(n).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});
+const uid=()=>'AVB-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
+// Adds missing fields to old data. Nothing existing is changed.
+function upgrade(d){
+  d.audit=d.audit||[];
+  d.tx.forEach((x,i)=>{x.id=x.id||'AVB-OLD-'+x.t.toString(36)+'-'+(d.tx.length-i);
+    x.cat=x.cat||({'To savings':'Savings','From savings':'Savings',Interest:'Interest',Borrowed:'Loan',Repaid:'Loan',Admin:'Admin adjustment'}[x.note]||'Transfer')});
+  return d;
+}
 const api=(path,opt={})=>fetch('https://api.github.com/repos/'+gh.repo+path,{cache:'no-store',...opt,headers:{Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json'}});
 
 async function load(){
@@ -28,11 +43,12 @@ async function load(){
   if(r.status===404) return {data:null};
   if(!r.ok) throw Error('GitHub error '+r.status+'. Check your token.');
   const j=await r.json();
-  const data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\n/g,'')),c=>c.charCodeAt(0))));
-  return {data,sha:j.sha};
+  let c=j.content;
+  if(!c){const big=await api('/git/blobs/'+j.sha); if(!big.ok) throw Error('Could not read the bank file.'); c=(await big.json()).content}
+  const data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\n/g,'')),x=>x.charCodeAt(0))));
+  return {data:upgrade(data),sha:j.sha};
 }
 async function write(data,sha){
-  data.tx=data.tx.slice(0,1000);
   let bin=''; new TextEncoder().encode(JSON.stringify(data)).forEach(b=>bin+=String.fromCharCode(b));
   const r=await api('/contents/bank.json',{method:'PUT',body:JSON.stringify({message:'bank update',content:btoa(bin),sha})});
   if(!r.ok) throw Error('Could not save ('+r.status+'). Try again.');
@@ -40,17 +56,18 @@ async function write(data,sha){
 }
 // Every change reloads the latest file, applies it, then saves
 async function act(fn,done){
-  if(busy) return; busy=true; say('Saving…');
+  if(busy) return; busy=true; document.body.className+=' busy'; say('Saving…');
   try{const {data,sha}=await load(); if(!data) throw Error('bank.json is missing.'); await fn(data); await write(data,sha); render(); say(done||'Saved')}
   catch(e){say(e.message)}
-  busy=false;
+  busy=false; document.body.className=document.body.className.replace(/ busy/g,'');
 }
 const amount=id=>{const n=Math.round(Number(val(id))*100)/100; if(!(n>0&&n<=1e12)) throw Error('Enter an amount above 0.'); return n};
 const user=(d,n)=>{if(!d.users[n]) throw Error('Account not found.'); return d.users[n]};
 const active=d=>{const u=user(d,me); if(u.frozen) throw Error('Your account is frozen.'); return u};
 const take=(u,key,n)=>{if(u[key]<n) throw Error('Not enough money.'); u[key]=Math.round((u[key]-n)*100)/100};
 const add=(u,key,n)=>u[key]=Math.round((u[key]+n)*100)/100;
-const log=(d,a,b,amt,note)=>d.tx.unshift({t:Date.now(),a,b,amt,note});
+const log=(d,a,b,amt,note,cat='Transfer')=>d.tx.unshift({id:uid(),t:Date.now(),a,b,amt,note,cat});
+const audit=(d,text)=>d.audit.unshift({t:Date.now(),text});
 
 async function connect(){
   gh={repo:val('repo'),token:val('token')};
@@ -63,7 +80,7 @@ async function create(){
   if(val('apin').length<6) return say('Admin password needs 6+ characters.');
   try{
     const old=await load(); if(old.data) return start();
-    await write({cfg:{bank:val('bank')||'My Bank',cur:val('cur')||'Coins',sym:val('sym')||'¤',loanMax:500},admin:await hash('admin:'+val('apin')),users:{},tx:[]}); render();
+    await write({cfg:{bank:val('bank')||'My Bank',cur:'AvenaBank',sym:'₳',loanMax:500},admin:await hash('admin:'+val('apin')),users:{},tx:[],audit:[]}); render();
   }catch(e){say(e.message)}
 }
 async function login(){
@@ -78,9 +95,9 @@ async function login(){
 const logout=()=>{me=null;render()};
 
 const send=()=>act(d=>{const u=active(d),to=val('to'),n=amount('samt'),r=user(d,to); if(r.frozen) throw Error('That account is frozen.'); take(u,'bal',n); add(r,'bal',n); log(d,me,to,n,val('note'))},'Money sent');
-const move=(from,to)=>act(d=>{const u=active(d),n=amount('vamt'); take(u,from,n); add(u,to,n); log(d,me,me,n,to==='sav'?'To savings':'From savings')});
-const borrow=()=>act(d=>{const u=active(d),n=amount('lamt'); if(u.loan+n>d.cfg.loanMax) throw Error('That is over the loan limit.'); add(u,'loan',n); add(u,'bal',n); log(d,'Loan',me,n,'Borrowed')});
-const repay=()=>act(d=>{const u=active(d),n=amount('lamt'); if(n>u.loan) throw Error('You do not owe that much.'); take(u,'bal',n); take(u,'loan',n); log(d,me,'Loan',n,'Repaid')});
+const move=(from,to)=>act(d=>{const u=active(d),n=amount('vamt'); take(u,from,n); add(u,to,n); log(d,me,me,n,to==='sav'?'To savings':'From savings','Savings')});
+const borrow=()=>act(d=>{const u=active(d),n=amount('lamt'); if(u.loan+n>d.cfg.loanMax) throw Error('That is over the loan limit.'); add(u,'loan',n); add(u,'bal',n); log(d,'Loan',me,n,'Borrowed','Loan')});
+const repay=()=>act(d=>{const u=active(d),n=amount('lamt'); if(n>u.loan) throw Error('You do not owe that much.'); take(u,'bal',n); take(u,'loan',n); log(d,me,'Loan',n,'Repaid','Loan')});
 const recolor=c=>act(d=>{user(d,me).color=c});
 
 const newAcct=()=>act(async d=>{
@@ -89,43 +106,73 @@ const newAcct=()=>act(async d=>{
   if(Object.hasOwn(d.users,n)) throw Error('That name is taken.');
   if(p.length<4) throw Error('PIN needs 4+ characters.');
   const num='0000 '+[1,2,3].map(()=>String(Math.floor(Math.random()*1e4)).padStart(4,'0')).join(' ');
-  d.users[n]={pin:await hash(n+':'+p),bal:0,sav:0,loan:0,frozen:false,color:'#1f6f5c',num};
+  d.users[n]={pin:await hash(n+':'+p),bal:0,sav:0,loan:0,frozen:false,color:'#0d1b2e',num,created:Date.now()}; audit(d,'Created account '+n);
 },'Account created');
-const adjust=sign=>act(d=>{const t=val('who'),u=user(d,t),n=amount('aamt'); sign>0?add(u,'bal',n):take(u,'bal',n); log(d,sign>0?'Bank':t,sign>0?t:'Bank',n,'Admin')});
-const freeze=()=>act(d=>{const u=user(d,val('who')); u.frozen=!u.frozen},'Freeze changed');
-const delAcct=()=>{const t=val('who'); if(t&&confirm('Delete '+t+'? This cannot be undone.')) act(d=>{delete d.users[t]},'Account deleted')};
-const interest=()=>act(d=>{const rate=amount('rate')/100; for(const [n,u] of Object.entries(d.users)){const x=Math.round(u.sav*rate*100)/100; if(x>0&&!u.frozen){add(u,'sav',x);log(d,'Bank',n,x,'Interest')}}},'Interest paid');
-const settings=()=>act(d=>{d.cfg.loanMax=amount('max')});
+const adjust=sign=>act(d=>{const t=val('who'),u=user(d,t),n=amount('aamt'); sign>0?add(u,'bal',n):take(u,'bal',n); log(d,sign>0?'Bank':t,sign>0?t:'Bank',n,'Admin','Admin adjustment'); audit(d,(sign>0?'Added ':'Removed ')+money(n)+' for '+t)});
+const freeze=()=>act(d=>{const u=user(d,val('who')); u.frozen=!u.frozen; audit(d,(u.frozen?'Froze ':'Unfroze ')+val('who'))},'Freeze changed');
+const delAcct=()=>{const t=val('who'); if(t&&confirm('Delete '+t+'? This cannot be undone.')) return act(d=>{user(d,t); delete d.users[t]; audit(d,'Deleted account '+t)},'Account deleted')};
+const interest=()=>act(d=>{const rate=amount('rate')/100; for(const [n,u] of Object.entries(d.users)){const x=Math.round(u.sav*rate*100)/100; if(x>0&&!u.frozen){add(u,'sav',x);log(d,'Bank',n,x,'Interest','Interest')}} audit(d,'Paid '+val('rate')+'% savings interest')},'Interest paid');
+const settings=()=>act(d=>{d.cfg.loanMax=amount('max'); audit(d,'Loan limit set to '+money(d.cfg.loanMax))});
 
-const history=list=>'<section><h2>Transactions</h2><ul>'+(list.map(x=>`<li><b>${money(x.amt)}</b> ${esc(x.a)} to ${esc(x.b)}<br><small>${new Date(x.t).toLocaleString()} ${esc(x.note)}</small></li>`).join('')||'<li>Nothing yet.</li>')+'</ul></section>';
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`;
-const inp=(id,ph,type='text',v='')=>`<input id="${id}" value="${v}" placeholder="${ph}" aria-label="${ph}" type="${type}">`;
+const inp=(id,ph,type='text',v='')=>`<input id="${id}" value="${v}" placeholder="${ph}" aria-label="${ph}" type="${type}" ${type==='number'?'min="0.01" step="0.01"':''}>`;
 const btn=(label,call,cls='')=>`<button class="${cls}" onclick="${call}">${label}</button>`;
-
+const bal=n=>hide&&me!=='admin'?'₳ ••••':money(n);
+const stat=(t,v)=>box('<small>'+t+'</small>',`<div class="big">${v}</div>`);
+const row=x=>{const dir=me==='admin'||x.a===x.b?'':x.b===me?'in':'out';
+  return `<button class="tx" onclick="detail('${esc(x.id)}')"><span>${esc(x.note||x.cat)}<br><small>${esc(x.a)} → ${esc(x.b)}, ${new Date(x.t).toLocaleDateString()}</small></span><b class="${dir}">${dir==='in'?'+':dir==='out'?'−':''}${bal(x.amt)}</b></button>`};
+const list=(a,title='Transactions')=>box(title,a.map(row).join('')||'<small>Nothing yet.</small>');
+const mine=()=>db.tx.filter(x=>(x.a===me||x.b===me)&&x.t>=(db.users[me].created||0));
+function detail(id){const x=db.tx.find(t=>t.id===id);
+  $('dlg').innerHTML='<h2>Transaction details</h2>'+[['ID',x.id],['From',x.a],['To',x.b],['Amount',money(x.amt)],['Date',new Date(x.t).toLocaleString()],['Description',x.note||'None'],['Category',x.cat]].map(r=>`<p><small>${r[0]}</small><br>${esc(r[1])}</p>`).join('')+btn('Close',"$('dlg').close()");
+  $('dlg').showModal()}
+const go=v=>{view=v;render()};
+const out=()=>{view='Overview';logout()};
+const toggleHide=()=>{hide=!hide;try{localStorage.setItem('bankhide',hide?'1':'0')}catch(e){}render()};
+const withdraw=()=>act(d=>{const u=active(d),n=amount('wamt'); take(u,'bal',n); log(d,me,'Bank',n,'Withdrawal','Withdrawal')},'Withdrawn');
+const search=()=>{const q=val('q').toLowerCase(),f=val('acc');$('res').innerHTML=list(db.tx.filter(x=>(!f||x.a===f||x.b===f)&&[x.id,x.a,x.b,x.note,x.cat].join(' ').toLowerCase().includes(q)))};
+const opts=a=>a.map(n=>`<option>${esc(n)}</option>`).join('');
+const card=u=>`<div class="card" style="background:${esc(u.color)}"><div><b>AVENA BANK</b><br>Republic of Avena</div><div class="num">${esc(u.num)}</div><div class="row"><span>${esc(me)}</span><b style="text-align:right">₳ Aurum</b></div></div>`;
+function adminPage(){
+  const names=Object.keys(db.users),all=Object.values(db.users),sum=k=>money(all.reduce((t,u)=>t+u[k],0));
+  const who=`<select id="who" aria-label="Account">${opts(names)}</select>`;
+  return {
+    Overview:()=>'<div class="grid">'+stat('Accounts',all.length)+stat('In accounts',sum('bal'))+stat('In savings',sum('sav'))+stat('Loans owed',sum('loan'))+stat('Frozen',all.filter(u=>u.frozen).length)+'</div>'+box('Activity log',db.audit.slice(0,50).map(a=>`<p>${esc(a.text)}<br><small>${new Date(a.t).toLocaleString()}</small></p>`).join('')||'<small>No actions yet.</small>'),
+    Accounts:()=>box('New account',inp('nn','Username')+inp('np','PIN','password')+btn('Create account','newAcct()','alt'))
+      +box('Manage account',who+inp('aamt','Amount (₳)','number')+`<div class="row">${btn('Add money','adjust(1)','alt')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()')}${btn('Delete account','delAcct()','red')}</div>`)
+      +box('All accounts',names.map(n=>{const u=db.users[n];return `<p><b>${esc(n)}</b> ${u.frozen?'<span class="out">Frozen</span>':'<span class="in">Active</span>'}<br><small>${esc(u.num)}<br>Balance ${money(u.bal)}, savings ${money(u.sav)}, loan ${money(u.loan)}</small></p>`}).join('')),
+    Transactions:()=>box('Search',inp('q','Name, ID or description')+`<select id="acc" aria-label="Filter by account"><option value="">All accounts</option>${opts(names)}</select>`+btn('Search','search()'))+'<div id="res">'+list(db.tx)+'</div>',
+    'Financial controls':()=>box('Savings interest',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()','alt'))+box('Loan limit: '+money(db.cfg.loanMax),inp('max','New limit (₳)','number')+btn('Change limit','settings()')),
+    Settings:()=>box('Administrator',btn('Log out','out()','red'))
+  };
+}
+function userPage(){
+  const u=db.users[me],tx=mine(),sv=tx.filter(x=>x.cat==='Savings'||x.cat==='Interest');
+  const stats='<div class="grid">'+stat('Main account',bal(u.bal))+stat('Savings',bal(u.sav))+stat('Loan owed',bal(u.loan))+'</div>';
+  return {
+    Overview:()=>`<p>${u.frozen?'<b class="out">Account frozen</b>':'<b class="in">Account active</b>'}<br><small>Account ${esc(u.num)}</small></p>`+stats
+      +box('Quick actions',`<div class="row">${btn('↗ Send money',"go('Transfers')",'alt')}${btn('＋ Deposit',"say('Deposits are made by a bank administrator.')")}${btn('↓ Withdraw',"go('Accounts')")}</div><div class="row">${btn('→ To savings',"go('Savings')")}${btn('← From savings',"go('Savings')")}${btn('≡ Transactions',"go('Transactions')")}</div>`)+list(tx.slice(0,5),'Recent activity'),
+    Accounts:()=>card(u)+stats+box('Withdraw',inp('wamt','Amount (₳)','number')+btn('Withdraw','withdraw()')),
+    Transfers:()=>box('Send money',`<select id="to" aria-label="Send to">${opts(Object.keys(db.users).filter(n=>n!==me))}</select>`+inp('samt','Amount (₳)','number')+inp('note','Description')+btn('Send money','send()','alt')),
+    Savings:()=>stat('Savings balance',bal(u.sav))+stat('Interest received',bal(sv.filter(x=>x.cat==='Interest').reduce((t,x)=>t+x.amt,0)))+box('Move money',`<small>Main account: ${bal(u.bal)}</small>`+inp('vamt','Amount (₳)','number')+`<div class="row">${btn('To savings',"move('bal','sav')",'alt')}${btn('From savings',"move('sav','bal')")}</div>`)+list(sv,'Savings history'),
+    Loans:()=>'<div class="grid">'+stat('Outstanding',bal(u.loan))+stat('Available to borrow',bal(Math.max(0,db.cfg.loanMax-u.loan)))+'</div>'+box('Borrow or repay',inp('lamt','Amount (₳)','number')+`<div class="row">${btn('Borrow','borrow()','alt')}${btn('Repay','repay()')}</div>`)+list(tx.filter(x=>x.cat==='Loan'),'Loan history'),
+    Transactions:()=>list(tx),
+    Settings:()=>box('Account',`<p>${esc(me)}<br><small>${esc(u.num)}<br>Currency: AvenaBank, unit Aurum (₳, AVB provisional)</small></p>`)+box('Card colour',card(u)+`<input type="color" aria-label="Card colour" value="${esc(u.color)}" onchange="recolor(this.value)">`)+box('Display',btn(hide?'Show balances':'Hide balances','toggleHide()'))+btn('Log out','out()','red')
+  };
+}
+const head='<h1>Avena Bank</h1><p><small>Banking for the Republic.</small></p>';
 function render(){
   let h;
-  if(!gh) h='<h1>Connect storage</h1>'+box('Your GitHub',inp('repo','username/private-data-repo','text','avenabcdgov-del/bank-data')+inp('token','Fine-grained token','password')+btn('Connect','connect()'));
-  else if(!db) h='<h1>Set up your bank</h1>'+box('Details',inp('bank','Bank name','text','Avena Bank')+inp('cur','Currency name','text','Avena Dollars')+inp('sym','Currency symbol','text','A$')+inp('apin','Admin password','password')+btn('Create bank','create()'));
-  else if(!me) h=`<h1>${esc(db.cfg.bank)}</h1>`+box('Log in',inp('name','Name (admin for the admin page)')+inp('pin','PIN or password','password')+btn('Log in','login()'));
-  else if(me==='admin'){
-    const names=Object.keys(db.users);
-    const opts=names.map(n=>`<option>${esc(n)}</option>`).join('');
-    h='<h1>Admin</h1>'+box('Accounts','<ul>'+names.map(n=>{const u=db.users[n];return `<li><b>${esc(n)}</b> ${money(u.bal)}, savings ${money(u.sav)}, owes ${money(u.loan)}${u.frozen?' (frozen)':''}</li>`}).join('')+'</ul>')
-    +box('New account',inp('nn','Name')+inp('np','PIN','password')+btn('Create account','newAcct()'))
-    +box('Manage an account',`<select id="who" aria-label="Account">${opts}</select>`+inp('aamt','Amount','number')+`<div class="row">${btn('Add money','adjust(1)')}${btn('Remove money','adjust(-1)')}</div><div class="row">${btn('Freeze or unfreeze','freeze()','alt')}${btn('Delete account','delAcct()','alt')}</div>`)
-    +box('Savings and loans',inp('rate','Interest % to pay now','number')+btn('Pay interest','interest()')+inp('max','Loan limit (now '+Number(db.cfg.loanMax)+')','number')+btn('Change loan limit','settings()'))
-    +history(db.tx.slice(0,100))+btn('Log out','logout()');
-  } else {
-    const u=db.users[me];
-    if(!u){me=null;return render()}
-    const opts=Object.keys(db.users).filter(n=>n!==me).map(n=>`<option>${esc(n)}</option>`).join('');
-    h=`<div class="card" style="background:${esc(u.color)}"><div class="row"><b>${esc(db.cfg.bank)}</b></div><div class="chip"></div><div class="num">${u.num}</div><div>${esc(me)}${u.frozen?' (frozen)':''}</div></div>
-    <label>Card colour <input type="color" value="${esc(u.color)}" onchange="recolor(this.value)"></label>
-    <p class="big">${money(u.bal)} <small>${esc(db.cfg.cur)}</small></p>`
-    +box('Send money',`<select id="to" aria-label="Send to">${opts}</select>`+inp('samt','Amount','number')+inp('note','Note')+btn('Send money','send()'))
-    +box('Savings: '+money(u.sav),inp('vamt','Amount','number')+`<div class="row">${btn('Save',"move('bal','sav')")}${btn('Withdraw',"move('sav','bal')",'alt')}</div>`)
-    +box('Loan owed: '+money(u.loan),inp('lamt','Amount (limit '+Number(db.cfg.loanMax)+')','number')+`<div class="row">${btn('Borrow','borrow()')}${btn('Repay','repay()','alt')}</div>`)
-    +history(db.tx.filter(x=>x.a===me||x.b===me).slice(0,50))+btn('Log out','logout()');
+  if(me&&me!=='admin'&&!db.users[me]) me=null;
+  document.body.className=me?'app':'';
+  if(!gh) h=head+box('Connect storage',inp('repo','username/private-data-repo','text','avenabcdgov-del/bank-data')+inp('token','Fine-grained token','password')+btn('Connect','connect()'));
+  else if(!db) h=head+box('Set up the bank',inp('bank','Bank name','text','Avena Bank')+inp('apin','Admin password','password')+btn('Create bank','create()'));
+  else if(!me) h=head+box('Log in',inp('name','Username')+inp('pin','PIN or password','password')+btn('Log in','login()','alt'));
+  else{
+    const pages=me==='admin'?adminPage():userPage();
+    if(!pages[view]) view='Overview';
+    h='<nav><b>Avena Bank</b>'+Object.keys(pages).map(k=>`<button class="${k===view?'on':''}" onclick="go('${k}')">${k}</button>`).join('')+'</nav>'
+     +`<h1>${view==='Overview'?(me==='admin'?'Administration':'Welcome back, '+esc(me)):view}</h1>`+pages[view]();
   }
   $('app').innerHTML=h;
 }
