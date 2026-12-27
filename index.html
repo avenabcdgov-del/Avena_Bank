@@ -18,6 +18,12 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;overflow-x:auto;backgrou
 @media(min-width:800px){nav{top:0;right:auto;width:210px;flex-direction:column;padding:20px 12px}nav button{flex:0;text-align:left;font-size:.95rem}nav b{display:block;color:#fff;margin:0 0 20px 10px}main{max-width:1000px;padding:28px}body.app main{margin-left:230px}}
 dialog{border:0;border-radius:16px;width:min(90vw,380px);overflow-wrap:anywhere}
 #msg{position:fixed;bottom:70px;left:12px;right:12px;background:var(--n);color:#fff;border-left:6px solid var(--g);padding:12px;border-radius:10px;display:none;z-index:2}
+.card{position:relative;overflow:hidden;border:0;border-image:none;aspect-ratio:1.586;padding:20px 22px 24px;background-image:radial-gradient(circle at 90% 15%,#fff3 0 18%,transparent 18.5%),radial-gradient(circle at 100% 85%,#fff2 0 35%,transparent 35.5%),linear-gradient(135deg,#fff2,#0005)}
+.card .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.card small{display:block;color:#fffc;font-size:.68rem}
+.sym{font-size:2.2rem;font-weight:800;line-height:1}.wave{font-weight:800;letter-spacing:-2px;opacity:.8}
+.chip{width:44px;height:32px;border-radius:7px;border:1px solid #8a6b16;background:repeating-linear-gradient(0deg,transparent 0 9px,#8a6b16 9px 10px),linear-gradient(135deg,#f6dc8c,#c79a2e)}
+.num{font-family:ui-monospace,monospace;font-size:clamp(.95rem,4.6vw,1.25rem);white-space:nowrap}
+.flag{position:absolute;left:0;right:0;bottom:0;height:7px;background:linear-gradient(90deg,var(--r) 33%,var(--g) 33% 66%,var(--b) 66%)}
 </style></head><body><main id="app"></main><dialog id="dlg"></dialog><div id="msg" role="status"></div>
 <script>
 const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
@@ -132,7 +138,9 @@ const toggleHide=()=>{hide=!hide;try{localStorage.setItem('bankhide',hide?'1':'0
 const withdraw=()=>act(d=>{const u=active(d),n=amount('wamt'); take(u,'bal',n); log(d,me,'Bank',n,'Withdrawal','Withdrawal')},'Withdrawn');
 const search=()=>{const q=val('q').toLowerCase(),f=val('acc');$('res').innerHTML=list(db.tx.filter(x=>(!f||x.a===f||x.b===f)&&[x.id,x.a,x.b,x.note,x.cat].join(' ').toLowerCase().includes(q)))};
 const opts=a=>a.map(n=>`<option>${esc(n)}</option>`).join('');
-const card=u=>`<div class="card" style="background:${esc(u.color)}"><div><b>AVENA BANK</b><br>Republic of Avena</div><div class="num">${esc(u.num)}</div><div class="row"><span>${esc(me)}</span><b style="text-align:right">₳ Aurum</b></div></div>`;
+const card=u=>`<div class="card" style="background-color:${esc(u.color)}"><div class="top"><span><b>AVENA BANK</b><small>Republic of Avena</small></span><span class="sym">₳</span></div>
+<div class="top"><i class="chip"></i><span class="wave">)))</span></div><div class="num">${esc(u.num)}</div>
+<div class="top"><span><small>Account holder</small>${esc(me.toUpperCase())}</span><span><small>Currency</small>Aurum</span></div><i class="flag"></i></div>`;
 function adminPage(){
   const names=Object.keys(db.users),all=Object.values(db.users),sum=k=>money(all.reduce((t,u)=>t+u[k],0));
   const who=`<select id="who" aria-label="Account">${opts(names)}</select>`;
